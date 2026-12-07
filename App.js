@@ -1,24 +1,36 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 const poemsUrl = 'https://poetrydb.org/author/Walt%20Whitman';
+const shortPoemMaxLines = 14;
 const tabs = [
   { key: 'list', label: 'Liste' },
   { key: 'saved', label: 'Kaydedilenler' },
 ];
 
 function PoemRow({ item }) {
+  const isShort = Number(item.linecount) <= shortPoemMaxLines;
+
   return (
     <View style={styles.poemRow}>
       <Text style={styles.poemTitle}>{item.title}</Text>
-      <Text style={styles.lineCount}>{item.linecount} satır</Text>
+      <View style={styles.poemMeta}>
+        <Text style={styles.lineCount}>{item.linecount} satır</Text>
+        <View style={[styles.lengthBadge, isShort ? styles.shortBadge : styles.longBadge]}>
+          <Text style={styles.badgeLabel}>{isShort ? 'Kısa' : 'Uzun'}</Text>
+        </View>
+      </View>
     </View>
   );
 }
 
-function EmptyPoemList({ status, onRetry }) {
+function normalizeSearch(text) {
+  return text.trim().normalize('NFC').replace(/[İı]/g, 'i').toLowerCase();
+}
+
+function EmptyPoemList({ status, hasSearch, onRetry }) {
   if (status === 'loading') {
     return (
       <View style={styles.notice} accessibilityLiveRegion="polite">
@@ -39,15 +51,22 @@ function EmptyPoemList({ status, onRetry }) {
     );
   }
 
-  return <Text style={styles.description}>Şiir bulunamadı.</Text>;
+  return (
+    <Text style={styles.description} accessibilityLiveRegion="polite">
+      {hasSearch ? 'Aramana uygun şiir bulunamadı.' : 'Şiir bulunamadı.'}
+    </Text>
+  );
 }
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('list');
+  const [searchText, setSearchText] = useState('');
   const [poems, setPoems] = useState([]);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
   const isSavedTab = activeTab === 'saved';
+  const searchTerm = normalizeSearch(searchText);
+  const matchingPoems = poems.filter((poem) => normalizeSearch(poem.title).includes(searchTerm));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -94,9 +113,10 @@ export default function App() {
           key={activeTab}
           style={styles.content}
           contentContainerStyle={styles.contentInset}
-          data={isSavedTab ? [] : poems}
+          data={isSavedTab ? [] : matchingPoems}
           keyExtractor={(poem) => poem.title}
           renderItem={PoemRow}
+          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={(
             <View>
               <View style={styles.header}>
@@ -106,11 +126,30 @@ export default function App() {
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 {isSavedTab ? 'Kaydedilen şiirler' : 'Şiir listesi'}
               </Text>
+              {!isSavedTab && (
+                <TextInput
+                  accessibilityLabel="Şiir başlığında ara"
+                  placeholder="Şiir başlığında ara"
+                  placeholderTextColor="#4B6052"
+                  value={searchText}
+                  onChangeText={setSearchText}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="search"
+                  style={styles.searchInput}
+                />
+              )}
             </View>
           )}
           ListEmptyComponent={isSavedTab ? (
             <Text style={styles.description}>Kaydettiğin şiirler burada görünecek.</Text>
-          ) : <EmptyPoemList status={status} onRetry={retryLoading} />}
+          ) : (
+            <EmptyPoemList
+              status={status}
+              hasSearch={Boolean(searchTerm) && poems.length > 0}
+              onRetry={retryLoading}
+            />
+          )}
         />
         <View style={styles.tabBar} accessibilityRole="tablist">
           {tabs.map(({ key, label }) => {
@@ -170,6 +209,19 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '700',
   },
+  searchInput: {
+    marginTop: 12,
+    marginBottom: 4,
+    minHeight: 48,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: '#D6D0C0',
+    borderRadius: 10,
+    backgroundColor: '#FFFCF5',
+    color: '#233A2C',
+    fontSize: 16,
+  },
   description: {
     marginTop: 8,
     color: '#333D36',
@@ -186,10 +238,32 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
   },
+  poemMeta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+  },
   lineCount: {
-    marginTop: 4,
     color: '#4B6052',
     fontSize: 14,
+  },
+  lengthBadge: {
+    borderRadius: 10,
+    paddingVertical: 3,
+    paddingHorizontal: 8,
+  },
+  shortBadge: {
+    backgroundColor: '#DDE8DD',
+  },
+  longBadge: {
+    backgroundColor: '#F0DFCC',
+  },
+  badgeLabel: {
+    color: '#233A2C',
+    fontSize: 13,
+    fontWeight: '600',
   },
   notice: {
     alignItems: 'flex-start',
