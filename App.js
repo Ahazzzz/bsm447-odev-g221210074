@@ -1,6 +1,17 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 const poemsUrl = 'https://poetrydb.org/author/Walt%20Whitman';
@@ -10,11 +21,11 @@ const tabs = [
   { key: 'saved', label: 'Kaydedilenler' },
 ];
 
-function PoemRow({ item }) {
+function PoemRow({ item, onPress }) {
   const isShort = Number(item.linecount) <= shortPoemMaxLines;
 
   return (
-    <View style={styles.poemRow}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={styles.poemRow}>
       <Text style={styles.poemTitle}>{item.title}</Text>
       <View style={styles.poemMeta}>
         <Text style={styles.lineCount}>{item.linecount} satır</Text>
@@ -22,7 +33,30 @@ function PoemRow({ item }) {
           <Text style={styles.badgeLabel}>{isShort ? 'Kısa' : 'Uzun'}</Text>
         </View>
       </View>
-    </View>
+    </Pressable>
+  );
+}
+
+function PoemDetail({ poem, onClose }) {
+  const poemText = poem.lines?.length ? poem.lines.join('\n') : 'Şiir metni bulunamadı.';
+
+  return (
+    <Modal animationType="slide" onRequestClose={onClose}>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.screen}>
+          <View style={styles.detailToolbar}>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.actionButton}>
+              <Text style={styles.actionLabel}>Listeye dön</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={styles.content} contentContainerStyle={styles.contentInset}>
+            <Text style={styles.detailTitle} accessibilityRole="header">{poem.title}</Text>
+            <Text style={styles.lineCount}>{poem.author} · {poem.linecount} satır</Text>
+            <Text style={styles.poemText} selectable>{poemText}</Text>
+          </ScrollView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
   );
 }
 
@@ -44,8 +78,8 @@ function EmptyPoemList({ status, hasSearch, onRetry }) {
     return (
       <View style={styles.notice} accessibilityLiveRegion="polite">
         <Text style={styles.description}>Şiirler yüklenemedi.</Text>
-        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.retryButton}>
-          <Text style={styles.retryLabel}>Tekrar dene</Text>
+        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.actionButton}>
+          <Text style={styles.actionLabel}>Tekrar dene</Text>
         </Pressable>
       </View>
     );
@@ -62,6 +96,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('list');
   const [searchText, setSearchText] = useState('');
   const [poems, setPoems] = useState([]);
+  const [selectedPoem, setSelectedPoem] = useState(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
   const isSavedTab = activeTab === 'saved';
@@ -105,6 +140,16 @@ export default function App() {
     setAttempt((previousAttempt) => previousAttempt + 1);
   }
 
+  function openPoem(poem) {
+    Keyboard.dismiss();
+    setSelectedPoem(poem);
+  }
+
+  function openRandomPoem() {
+    const index = Math.floor(Math.random() * poems.length);
+    openPoem(poems[index]);
+  }
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
@@ -115,7 +160,7 @@ export default function App() {
           contentContainerStyle={styles.contentInset}
           data={isSavedTab ? [] : matchingPoems}
           keyExtractor={(poem) => poem.title}
-          renderItem={PoemRow}
+          renderItem={({ item }) => <PoemRow item={item} onPress={() => openPoem(item)} />}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={(
             <View>
@@ -138,6 +183,15 @@ export default function App() {
                   returnKeyType="search"
                   style={styles.searchInput}
                 />
+              )}
+              {!isSavedTab && poems.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={openRandomPoem}
+                  style={styles.actionButton}
+                >
+                  <Text style={styles.actionLabel}>Rastgele Şiir</Text>
+                </Pressable>
               )}
             </View>
           )}
@@ -170,6 +224,7 @@ export default function App() {
             );
           })}
         </View>
+        {selectedPoem && <PoemDetail poem={selectedPoem} onClose={() => setSelectedPoem(null)} />}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -269,7 +324,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginTop: 12,
   },
-  retryButton: {
+  actionButton: {
+    alignSelf: 'flex-start',
     minHeight: 48,
     marginTop: 8,
     paddingHorizontal: 14,
@@ -277,9 +333,25 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: '#DDE8DD',
   },
-  retryLabel: {
+  actionLabel: {
     color: '#233A2C',
     fontWeight: '700',
+  },
+  detailToolbar: {
+    paddingHorizontal: 24,
+    paddingBottom: 16,
+  },
+  detailTitle: {
+    marginBottom: 8,
+    color: '#233A2C',
+    fontSize: 28,
+    fontWeight: '700',
+  },
+  poemText: {
+    marginTop: 24,
+    color: '#333D36',
+    fontSize: 17,
+    lineHeight: 27,
   },
   tabBar: {
     flexDirection: 'row',
