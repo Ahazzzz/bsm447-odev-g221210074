@@ -37,7 +37,7 @@ function PoemRow({ item, onPress }) {
   );
 }
 
-function PoemDetail({ poem, onClose }) {
+function PoemDetail({ poem, isSaved, onToggleSaved, onClose }) {
   const poemText = poem.lines?.length ? poem.lines.join('\n') : 'Şiir metni bulunamadı.';
 
   return (
@@ -46,7 +46,10 @@ function PoemDetail({ poem, onClose }) {
         <SafeAreaView style={styles.screen}>
           <View style={styles.detailToolbar}>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.actionButton}>
-              <Text style={styles.actionLabel}>Listeye dön</Text>
+              <Text style={styles.actionLabel}>Geri dön</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={onToggleSaved} style={styles.actionButton}>
+              <Text style={styles.actionLabel}>{isSaved ? 'Kayıttan çıkar' : 'Şiiri kaydet'}</Text>
             </Pressable>
           </View>
           <ScrollView style={styles.content} contentContainerStyle={styles.contentInset}>
@@ -96,6 +99,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('list');
   const [searchText, setSearchText] = useState('');
   const [poems, setPoems] = useState([]);
+  const [savedPoems, setSavedPoems] = useState([]);
   const [selectedPoem, setSelectedPoem] = useState(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
@@ -150,6 +154,13 @@ export default function App() {
     openPoem(poems[index]);
   }
 
+  function toggleSavedPoem(poem) {
+    setSavedPoems((previous) => {
+      const remaining = previous.filter((saved) => saved.title !== poem.title);
+      return remaining.length === previous.length ? [poem, ...previous] : remaining;
+    });
+  }
+
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
@@ -158,7 +169,7 @@ export default function App() {
           key={activeTab}
           style={styles.content}
           contentContainerStyle={styles.contentInset}
-          data={isSavedTab ? [] : matchingPoems}
+          data={isSavedTab ? savedPoems : matchingPoems}
           keyExtractor={(poem) => poem.title}
           renderItem={({ item }) => <PoemRow item={item} onPress={() => openPoem(item)} />}
           keyboardShouldPersistTaps="handled"
@@ -196,7 +207,7 @@ export default function App() {
             </View>
           )}
           ListEmptyComponent={isSavedTab ? (
-            <Text style={styles.description}>Kaydettiğin şiirler burada görünecek.</Text>
+            <Text style={styles.description}>Henüz şiir kaydetmedin. Bir şiiri açıp Şiiri kaydet’e dokun.</Text>
           ) : (
             <EmptyPoemList
               status={status}
@@ -224,7 +235,14 @@ export default function App() {
             );
           })}
         </View>
-        {selectedPoem && <PoemDetail poem={selectedPoem} onClose={() => setSelectedPoem(null)} />}
+        {selectedPoem && (
+          <PoemDetail
+            poem={selectedPoem}
+            isSaved={savedPoems.some((poem) => poem.title === selectedPoem.title)}
+            onToggleSaved={() => toggleSavedPoem(selectedPoem)}
+            onClose={() => setSelectedPoem(null)}
+          />
+        )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -338,6 +356,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   detailToolbar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: 8,
     paddingHorizontal: 24,
     paddingBottom: 16,
   },
