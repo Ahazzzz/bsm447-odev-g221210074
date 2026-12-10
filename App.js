@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { isPoem, useSavedPoems } from './savedPoems';
 
 const poemsUrl = 'https://poetrydb.org/author/Walt%20Whitman';
 const shortPoemMaxLines = 14;
@@ -99,7 +100,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('list');
   const [searchText, setSearchText] = useState('');
   const [poems, setPoems] = useState([]);
-  const [savedPoems, setSavedPoems] = useState([]);
+  const { savedPoems, storageStatus, toggleSavedPoem, retryStorage } = useSavedPoems();
   const [selectedPoem, setSelectedPoem] = useState(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
@@ -118,10 +119,19 @@ export default function App() {
         if (!response.ok) throw new Error(`PoetryDB HTTP ${response.status}`);
 
         const data = await response.json();
-        if (!Array.isArray(data)) throw new Error('Unexpected PoetryDB response');
+        if (!Array.isArray(data) || !data.every(isPoem)) {
+          throw new Error('Unexpected PoetryDB response');
+        }
+
+        const occurrences = new Map();
+        const catalog = data.map((poem) => {
+          const occurrence = occurrences.get(poem.title) ?? 0;
+          occurrences.set(poem.title, occurrence + 1);
+          return { ...poem, id: JSON.stringify([poem.title, occurrence]) };
+        });
 
         if (!cancelled) {
-          setPoems(data);
+          setPoems(catalog);
           setStatus('ready');
         }
       } catch {
@@ -154,11 +164,28 @@ export default function App() {
     openPoem(poems[index]);
   }
 
-  function toggleSavedPoem(poem) {
-    setSavedPoems((previous) => {
-      const remaining = previous.filter((saved) => saved.title !== poem.title);
-      return remaining.length === previous.length ? [poem, ...previous] : remaining;
-    });
+  if (storageStatus !== 'ready') {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.screen}>
+          <View style={[styles.contentInset, styles.notice]} accessibilityLiveRegion="polite">
+            {storageStatus === 'loading' ? (
+              <>
+                <ActivityIndicator color="#233A2C" />
+                <Text style={styles.description}>Kayıtlar yükleniyor…</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.description}>Kaydedilen şiirler okunamadı.</Text>
+                <Pressable accessibilityRole="button" onPress={retryStorage} style={styles.actionButton}>
+                  <Text style={styles.actionLabel}>Tekrar dene</Text>
+                </Pressable>
+              </>
+            )}
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
   }
 
   return (
@@ -170,7 +197,7 @@ export default function App() {
           style={styles.content}
           contentContainerStyle={styles.contentInset}
           data={isSavedTab ? savedPoems : matchingPoems}
-          keyExtractor={(poem) => poem.title}
+          keyExtractor={(poem) => poem.id}
           renderItem={({ item }) => <PoemRow item={item} onPress={() => openPoem(item)} />}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={(
@@ -238,7 +265,7 @@ export default function App() {
         {selectedPoem && (
           <PoemDetail
             poem={selectedPoem}
-            isSaved={savedPoems.some((poem) => poem.title === selectedPoem.title)}
+            isSaved={savedPoems.some((poem) => poem.id === selectedPoem.id)}
             onToggleSaved={() => toggleSavedPoem(selectedPoem)}
             onClose={() => setSelectedPoem(null)}
           />
