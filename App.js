@@ -7,13 +7,14 @@ import {
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { isPoem, useSavedPoems } from './savedPoems';
+import { isPoem, usePreferences } from './savedPoems';
+import { darkTheme, lightTheme } from './theme';
 
 const poemsUrl = 'https://poetrydb.org/author/Walt%20Whitman';
 const shortPoemMaxLines = 14;
@@ -22,7 +23,7 @@ const tabs = [
   { key: 'saved', label: 'Kaydedilenler' },
 ];
 
-function PoemRow({ item, onPress }) {
+function PoemRow({ item, onPress, styles }) {
   const isShort = Number(item.linecount) <= shortPoemMaxLines;
 
   return (
@@ -38,13 +39,15 @@ function PoemRow({ item, onPress }) {
   );
 }
 
-function PoemDetail({ poem, isSaved, onToggleSaved, onClose }) {
+function PoemDetail({ poem, isSaved, onToggleSaved, onClose, theme }) {
+  const { styles, statusBarStyle } = theme;
   const poemText = poem.lines?.length ? poem.lines.join('\n') : 'Şiir metni bulunamadı.';
 
   return (
     <Modal animationType="slide" onRequestClose={onClose}>
       <SafeAreaProvider>
         <SafeAreaView style={styles.screen}>
+          <StatusBar style={statusBarStyle} />
           <View style={styles.detailToolbar}>
             <Pressable accessibilityRole="button" onPress={onClose} style={styles.actionButton}>
               <Text style={styles.actionLabel}>Geri dön</Text>
@@ -68,11 +71,12 @@ function normalizeSearch(text) {
   return text.trim().normalize('NFC').replace(/[İı]/g, 'i').toLowerCase();
 }
 
-function EmptyPoemList({ status, hasSearch, onRetry }) {
+function EmptyPoemList({ status, hasSearch, onRetry, theme }) {
+  const { colors, styles } = theme;
   if (status === 'loading') {
     return (
       <View style={styles.notice} accessibilityLiveRegion="polite">
-        <ActivityIndicator color="#233A2C" />
+        <ActivityIndicator color={colors.heading} />
         <Text style={styles.description}>Şiirler yükleniyor…</Text>
       </View>
     );
@@ -100,7 +104,11 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('list');
   const [searchText, setSearchText] = useState('');
   const [poems, setPoems] = useState([]);
-  const { savedPoems, storageStatus, toggleSavedPoem, retryStorage } = useSavedPoems();
+  const {
+    savedPoems, darknessEnabled, setDarknessEnabled, storageStatus, toggleSavedPoem, retryStorage,
+  } = usePreferences();
+  const theme = darknessEnabled ? darkTheme : lightTheme;
+  const { colors, styles, statusBarStyle } = theme;
   const [selectedPoem, setSelectedPoem] = useState(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
@@ -168,10 +176,11 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.screen}>
+          <StatusBar style={statusBarStyle} />
           <View style={[styles.contentInset, styles.notice]} accessibilityLiveRegion="polite">
             {storageStatus === 'loading' ? (
               <>
-                <ActivityIndicator color="#233A2C" />
+                <ActivityIndicator color={colors.heading} />
                 <Text style={styles.description}>Kayıtlar yükleniyor…</Text>
               </>
             ) : (
@@ -191,20 +200,32 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
-        <StatusBar style="dark" />
+        <StatusBar style={statusBarStyle} />
         <FlatList
           key={activeTab}
           style={styles.content}
           contentContainerStyle={styles.contentInset}
           data={isSavedTab ? savedPoems : matchingPoems}
           keyExtractor={(poem) => poem.id}
-          renderItem={({ item }) => <PoemRow item={item} onPress={() => openPoem(item)} />}
+          renderItem={({ item }) => (
+            <PoemRow item={item} onPress={() => openPoem(item)} styles={styles} />
+          )}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={(
             <View>
               <View style={styles.header}>
                 <Text style={styles.title} accessibilityRole="header">Walt Whitman</Text>
                 <Text style={styles.subtitle}>Şiir antolojisi</Text>
+                <View style={styles.themeRow}>
+                  <Text style={styles.themeLabel}>Karanlık tema</Text>
+                  <Switch
+                    accessibilityLabel="Karanlık tema"
+                    value={darknessEnabled}
+                    onValueChange={setDarknessEnabled}
+                    trackColor={{ false: colors.switchOff, true: colors.switchOn }}
+                    ios_backgroundColor={colors.switchOff}
+                  />
+                </View>
               </View>
               <Text style={styles.sectionTitle} accessibilityRole="header">
                 {isSavedTab ? 'Kaydedilen şiirler' : 'Şiir listesi'}
@@ -213,12 +234,13 @@ export default function App() {
                 <TextInput
                   accessibilityLabel="Şiir başlığında ara"
                   placeholder="Şiir başlığında ara"
-                  placeholderTextColor="#4B6052"
+                  placeholderTextColor={colors.muted}
                   value={searchText}
                   onChangeText={setSearchText}
                   autoCapitalize="none"
                   autoCorrect={false}
                   returnKeyType="search"
+                  keyboardAppearance={darknessEnabled ? 'dark' : 'light'}
                   style={styles.searchInput}
                 />
               )}
@@ -240,6 +262,7 @@ export default function App() {
               status={status}
               hasSearch={Boolean(searchTerm) && poems.length > 0}
               onRetry={retryLoading}
+              theme={theme}
             />
           )}
         />
@@ -268,167 +291,10 @@ export default function App() {
             isSaved={savedPoems.some((poem) => poem.id === selectedPoem.id)}
             onToggleSaved={() => toggleSavedPoem(selectedPoem)}
             onClose={() => setSelectedPoem(null)}
+            theme={theme}
           />
         )}
       </SafeAreaView>
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#F8F5EE',
-  },
-  content: {
-    flex: 1,
-  },
-  contentInset: {
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  header: {
-    marginTop: 64,
-    paddingBottom: 24,
-    borderBottomWidth: 1,
-    borderBottomColor: '#D6D0C0',
-  },
-  title: {
-    color: '#233A2C',
-    fontSize: 36,
-    fontWeight: '700',
-  },
-  subtitle: {
-    marginTop: 8,
-    color: '#4B6052',
-    fontSize: 20,
-  },
-  sectionTitle: {
-    marginTop: 24,
-    color: '#233A2C',
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  searchInput: {
-    marginTop: 12,
-    marginBottom: 4,
-    minHeight: 48,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-    borderColor: '#D6D0C0',
-    borderRadius: 10,
-    backgroundColor: '#FFFCF5',
-    color: '#233A2C',
-    fontSize: 16,
-  },
-  description: {
-    marginTop: 8,
-    color: '#333D36',
-    fontSize: 17,
-    lineHeight: 26,
-  },
-  poemRow: {
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#D6D0C0',
-  },
-  poemTitle: {
-    color: '#233A2C',
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  poemMeta: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-  },
-  lineCount: {
-    color: '#4B6052',
-    fontSize: 14,
-  },
-  lengthBadge: {
-    borderRadius: 10,
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-  },
-  shortBadge: {
-    backgroundColor: '#DDE8DD',
-  },
-  longBadge: {
-    backgroundColor: '#F0DFCC',
-  },
-  badgeLabel: {
-    color: '#233A2C',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  notice: {
-    alignItems: 'flex-start',
-    marginTop: 12,
-  },
-  actionButton: {
-    alignSelf: 'flex-start',
-    minHeight: 48,
-    marginTop: 8,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-    borderRadius: 10,
-    backgroundColor: '#DDE8DD',
-  },
-  actionLabel: {
-    color: '#233A2C',
-    fontWeight: '700',
-  },
-  detailToolbar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: 8,
-    paddingHorizontal: 24,
-    paddingBottom: 16,
-  },
-  detailTitle: {
-    marginBottom: 8,
-    color: '#233A2C',
-    fontSize: 28,
-    fontWeight: '700',
-  },
-  poemText: {
-    marginTop: 24,
-    color: '#333D36',
-    fontSize: 17,
-    lineHeight: 27,
-  },
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: '#D6D0C0',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 48,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 10,
-  },
-  selectedTab: {
-    backgroundColor: '#DDE8DD',
-  },
-  tabLabel: {
-    color: '#4B6052',
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  selectedTabLabel: {
-    color: '#233A2C',
-    fontWeight: '700',
-  },
-});
