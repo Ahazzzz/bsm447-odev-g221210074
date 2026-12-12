@@ -1,3 +1,4 @@
+import { DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { StyleSheet } from 'react-native';
 
 const lightColors = {
@@ -26,8 +27,27 @@ const darkColors = {
   switchOn: '#63876B',
 };
 
-function createTheme(colors, dark) {
-  const styles = StyleSheet.create({
+function createTheme(base, palette) {
+  return {
+    ...base,
+    colors: {
+      ...base.colors,
+      primary: palette.heading,
+      background: palette.background,
+      card: palette.background,
+      border: palette.border,
+      text: palette.text,
+    },
+    palette,
+    styles: createStyles(palette),
+  };
+}
+
+export const lightTheme = createTheme(DefaultTheme, lightColors);
+export const darkTheme = createTheme(DarkTheme, darkColors);
+
+function createStyles(colors) {
+  return StyleSheet.create({
     screen: {
       flex: 1,
       backgroundColor: colors.background,
@@ -168,37 +188,22 @@ function createTheme(colors, dark) {
       lineHeight: 27,
     },
     tabBar: {
-      flexDirection: 'row',
-      borderTopWidth: 1,
       borderTopColor: colors.border,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      gap: 8,
     },
     tab: {
-      flex: 1,
-      minHeight: 48,
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingVertical: 8,
-      paddingHorizontal: 4,
       borderRadius: 10,
-    },
-    selectedTab: {
-      backgroundColor: colors.accent,
+      marginHorizontal: 6,
+      marginVertical: 5,
     },
     tabLabel: {
-      color: colors.muted,
       fontSize: 15,
-      textAlign: 'center',
+      fontWeight: '600',
     },
-    selectedTabLabel: {
-      color: colors.heading,
-      fontWeight: '700',
+    tabIcon: {
+      display: 'none',
+    },
+    storageNotice: {
+      padding: 24,
     },
   });
-  return { colors, styles, statusBarStyle: dark ? 'light' : 'dark' };
 }
-
-export const lightTheme = createTheme(lightColors, false);
-export const darkTheme = createTheme(darkColors, true);
